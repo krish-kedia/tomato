@@ -52,7 +52,7 @@ class Settings(BaseSettings):
 
     # AI Support (Gemini)
     gemini_api_key: str | None = Field(default=None)
-    gemini_model: str = Field(default="gemini-2.5-flash")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite")
 
     # Rate limiting
     rate_limit_enabled: bool = Field(default=True)

@@ -8,7 +8,7 @@ Food delivery backend built with **FastAPI**, **PostgreSQL (Neon)**, **Redis (Up
 - **Location Ingestion (`app/api/riders.py`, `app/services/geo.py`)**: High-frequency 5s rider GPS pings written to Redis GEO (`GEOADD`/`GEOSEARCH`) with native `EX 60` liveness TTLs so riders silent for >60s go offline automatically.
 - **Async Broadcast Dispatch (`app/services/dispatch.py`, `app/services/queue_bus.py`, `app/workers/`)**: Transitioning an order to `READY` enqueues an async dispatch job (never executed inside the HTTP request). Workers broadcast offers in waves (30s offer TTL, route-compatible 2-order batching, surge-aware radius/pricing, and a `+20%` offering boost after 5 minutes unassigned), while PostgreSQL `SELECT ... FOR UPDATE` locks ensure atomic single-winner assignment and strict capacity enforcement.
 - **Live SSE Tracking (`GET /api/orders/:id/track`)**: Streams initial order state, live rider location pings, and dynamic leg-aware ETA updates via Redis Pub/Sub.
-- **AI Support (`POST /api/support/ask`)**: Uses Gemini (`google-genai`, `gemini-2.5-flash`) function calling over live Postgres/Redis tools (with a deterministic fallback when `GEMINI_API_KEY` is unset) and records ops delay classifications (`GET /api/ops/delays`).
+- **AI Support (`POST /api/support/ask`)**: Uses Gemini (`google-genai`, `gemini-3.5-flash-lite`) function calling over live Postgres/Redis tools (with a deterministic fallback when `GEMINI_API_KEY` is unset) and records ops delay classifications (`GET /api/ops/delays`).
 - **OpenAPI Docs**: Interactive Swagger UI served at `/docs` (`/openapi.json`, `/redoc`).
 
 ## Key API Endpoints
