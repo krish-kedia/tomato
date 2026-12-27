@@ -113,29 +113,6 @@ async def ingest_rider_ping(
     return sorted(str(oid) for oid in active_orders), should_sync_db
 
 
-async def update_rider_location(
-    redis: aioredis.Redis,
-    *,
-    rider_id: str,
-    lat: float,
-    lng: float,
-    speed_kmh: float | None = None,
-    heading: float | None = None,
-    ttl_seconds: int | None = None,
-) -> list[str]:
-    """Store rider ping in Redis GEO + 60s TTL key and return active order IDs."""
-    active_orders, _ = await ingest_rider_ping(
-        redis,
-        rider_id=rider_id,
-        lat=lat,
-        lng=lng,
-        speed_kmh=speed_kmh,
-        heading=heading,
-        ttl_seconds=ttl_seconds,
-        db_sync_interval_seconds=None,
-    )
-    return active_orders
-
 
 async def seed_rider_locations_batch(
     redis: aioredis.Redis,
@@ -233,8 +210,9 @@ async def cache_order_route_meta(
     delivery_lat: float,
     delivery_lng: float,
     rider_id: str | None = None,
+    publish_message: tuple[str, str] | None = None,
 ) -> None:
-    """Cache lightweight route geometry in Redis so 5s location pings need zero DB reads."""
+    """Cache route geometry in Redis (and optionally publish tracking payload) in one pipeline."""
     key = order_route_meta_key(order_id)
     mapping = {
         "status": status,
@@ -253,4 +231,6 @@ async def cache_order_route_meta(
         else:
             pipe.sadd(rider_active_orders_key(rider_id), order_id)
             pipe.expire(rider_active_orders_key(rider_id), 60 * 60 * 6)
+    if publish_message is not None:
+        pipe.publish(publish_message[0], publish_message[1])
     await pipe.execute()

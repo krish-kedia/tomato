@@ -18,12 +18,11 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.models import DispatchOffer, Order, OrderEvent, OrderItem, Rider, new_id, utcnow
 from app.services.geo import (
+    cache_order_route_meta,
     compute_eta_seconds,
     find_nearby_online_riders,
     get_rider_live_state,
     haversine_km,
-    order_route_meta_key,
-    rider_active_orders_key,
 )
 from app.services.orders import serialize_order
 from app.services.queue_bus import enqueue_dispatch
@@ -458,8 +457,6 @@ async def accept_offer_atomic(
     )
 
     try:
-        route_key = order_route_meta_key(order.id)
-        active_key = rider_active_orders_key(rider.id)
         track_payload = build_tracking_payload(
             order_id=order.id,
             status=order.status,
@@ -473,23 +470,17 @@ async def accept_offer_atomic(
             delivery_offering=float(order.delivery_offering),
             boost_applied=order.boost_applied,
         )
-        pipe = redis.pipeline(transaction=False)
-        pipe.hset(
-            route_key,
-            mapping={
-                "status": order.status,
-                "pickup_lat": str(order.pickup_lat),
-                "pickup_lng": str(order.pickup_lng),
-                "delivery_lat": str(order.delivery_lat),
-                "delivery_lng": str(order.delivery_lng),
-                "rider_id": rider.id,
-            },
+        await cache_order_route_meta(
+            redis,
+            order_id=order.id,
+            status=order.status,
+            pickup_lat=order.pickup_lat,
+            pickup_lng=order.pickup_lng,
+            delivery_lat=order.delivery_lat,
+            delivery_lng=order.delivery_lng,
+            rider_id=rider.id,
+            publish_message=(tracking_channel(order.id), json.dumps(track_payload)),
         )
-        pipe.expire(route_key, 60 * 60 * 6)
-        pipe.sadd(active_key, order.id)
-        pipe.expire(active_key, 60 * 60 * 6)
-        pipe.publish(tracking_channel(order.id), json.dumps(track_payload))
-        await pipe.execute()
     except Exception as exc:
         structlog.get_logger(__name__).debug("accept_sse_publish_skipped", error=str(exc))
 
